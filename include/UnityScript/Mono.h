@@ -563,18 +563,22 @@ namespace UnityScript::mono {
 
     class MethodBuilderT {
       public:
-        MethodBuilderT(Context &context, std::string module, std::string klass, std::string method)
-            : Backend(context), ModuleName(std::move(module)), ClassName(std::move(klass)),
+        MethodBuilderT(Context &context, std::string module, std::string ns, std::string klass, std::string method)
+            : Backend(context), ModuleName(std::move(module)), Namespace(std::move(ns)), ClassName(std::move(klass)),
               MethodName(std::move(method)) {}
+
+        // 兼容旧调用：不传 namespace 时等同于全局命名空间。
+        MethodBuilderT(Context &context, std::string module, std::string klass, std::string method)
+            : MethodBuilderT(context, std::move(module), {}, std::move(klass), std::move(method)) {}
 
         auto resolve() -> Result<Method *> {
             return Backend.findImage(ModuleName)
-                .and_then([&](Image *img) { return Backend.findClassFromImage(img, "", ClassName); })
+                .and_then([&](Image *img) { return Backend.findClassFromImage(img, Namespace, ClassName); })
                 .and_then([&](Class *klass) { return Backend.findMethod(klass, MethodName); });
         }
         auto resolve(std::uint32_t paramCount) -> Result<Method *> {
             return Backend.findImage(ModuleName)
-                .and_then([&](Image *img) { return Backend.findClassFromImage(img, "", ClassName); })
+                .and_then([&](Image *img) { return Backend.findClassFromImage(img, Namespace, ClassName); })
                 .and_then([&](Class *klass) { return Backend.findMethod(klass, MethodName, paramCount); });
         }
 
@@ -612,20 +616,25 @@ namespace UnityScript::mono {
       private:
         Context &Backend;
         std::string ModuleName;
+        std::string Namespace;
         std::string ClassName;
         std::string MethodName;
     };
 
     class FieldBuilderT {
       public:
-        FieldBuilderT(Context &context, std::string module, std::string klass, std::string field)
-            : Backend(context), ModuleName(std::move(module)), ClassName(std::move(klass)),
+        FieldBuilderT(Context &context, std::string module, std::string ns, std::string klass, std::string field)
+            : Backend(context), ModuleName(std::move(module)), Namespace(std::move(ns)), ClassName(std::move(klass)),
               FieldName(std::move(field)) {}
+
+        // 兼容旧调用：不传 namespace 时等同于全局命名空间。
+        FieldBuilderT(Context &context, std::string module, std::string klass, std::string field)
+            : FieldBuilderT(context, std::move(module), {}, std::move(klass), std::move(field)) {}
 
         // 找不到时后端会沿基类链继续找，返回的 FieldRef::klass 是真正声明这个字段的类。
         auto resolve() -> Result<FieldRef> {
             auto klass = Backend.findImage(ModuleName).and_then([&](Image *img) {
-                return Backend.findClassFromImage(img, "", ClassName);
+                return Backend.findClassFromImage(img, Namespace, ClassName);
             });
             if (!klass)
                 return {klass.err, {}};
@@ -682,6 +691,7 @@ namespace UnityScript::mono {
       private:
         Context &Backend;
         std::string ModuleName;
+        std::string Namespace;
         std::string ClassName;
         std::string FieldName;
     };
@@ -692,10 +702,10 @@ namespace UnityScript::mono {
             : Backend(context), ModuleName(std::move(module)), Namespace(std::move(ns)), ClassName(std::move(klass)) {}
 
         auto field(std::string_view name) -> FieldBuilderT {
-            return FieldBuilderT(Backend, ModuleName, ClassName, std::string(name));
+            return FieldBuilderT(Backend, ModuleName, Namespace, ClassName, std::string(name));
         }
         auto method(std::string_view name) -> MethodBuilderT {
-            return MethodBuilderT(Backend, ModuleName, ClassName, std::string(name));
+            return MethodBuilderT(Backend, ModuleName, Namespace, ClassName, std::string(name));
         }
         // 与 field 相同，静态与否由取值时对象是否为空决定。
         auto staticField(std::string_view name) -> FieldBuilderT { return field(name); }
